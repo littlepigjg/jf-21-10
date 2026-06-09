@@ -39,6 +39,29 @@ export interface ExportConfig {
   height: number;
 }
 
+export interface MatteConfig {
+  enabled: boolean;
+  edgeFeathering: number;
+  hairDetail: number;
+  threshold: number;
+  smoothing: number;
+}
+
+export interface MatteWorkerMessage {
+  type: 'load' | 'process' | 'cancel';
+  imageData?: ImageData;
+  config?: MatteConfig;
+  requestId?: string;
+}
+
+export interface MatteWorkerResponse {
+  type: 'loaded' | 'progress' | 'result' | 'error' | 'canceled';
+  progress?: number;
+  imageData?: ImageData;
+  error?: string;
+  requestId?: string;
+}
+
 export interface EditorState {
   frames: Frame[];
   selectedFrameIndex: number;
@@ -50,4 +73,7 @@ export interface EditorState {
   currentFrameIndex: number;
   canvasWidth: number;
   canvasHeight: number;
+  matteConfig: MatteConfig;
+  isMatteProcessing: boolean;
+  matteProgress: number;
 }

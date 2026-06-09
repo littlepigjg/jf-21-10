@@ -1,6 +1,15 @@
 import { create } from 'zustand';
-import type { Frame, Caption, CropConfig, ExportConfig } from '@/types';
+import type { Frame, Caption, CropConfig, ExportConfig, MatteConfig } from '@/types';
 import { generateId, cloneImageData, createBlankImageData } from '@/utils/imageUtils';
+import { matteService } from '@/services/matteService';
+
+const defaultMatteConfig: MatteConfig = {
+  enabled: false,
+  edgeFeathering: 3,
+  hairDetail: 50,
+  threshold: 50,
+  smoothing: 20,
+};
 
 interface EditorStore {
   frames: Frame[];
@@ -8,6 +17,7 @@ interface EditorStore {
   captions: Caption[];
   crop: CropConfig;
   exportConfig: ExportConfig;
+  matteConfig: MatteConfig;
   isPlaying: boolean;
   playbackSpeed: number;
   currentFrameIndex: number;
@@ -15,6 +25,10 @@ interface EditorStore {
   canvasHeight: number;
   showImportDialog: boolean;
   showExportDialog: boolean;
+  isMatteProcessing: boolean;
+  matteProgress: number;
+  matteError: string | null;
+  isModelReady: boolean;
 
   setFrames: (frames: Frame[]) => void;
   setSelectedFrameIndex: (index: number) => void;
@@ -37,6 +51,12 @@ interface EditorStore {
 
   setCrop: (crop: Partial<CropConfig>) => void;
   setExportConfig: (config: Partial<ExportConfig>) => void;
+  setMatteConfig: (config: Partial<MatteConfig>) => void;
+
+  preloadMatteModel: () => Promise<void>;
+  applyMatteToCurrentFrame: () => Promise<void>;
+  applyMatteToAllFrames: () => Promise<void>;
+  cancelMatteProcessing: () => void;
 
   clearAll: () => void;
 }
@@ -65,6 +85,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   captions: [],
   crop: defaultCrop,
   exportConfig: defaultExportConfig,
+  matteConfig: defaultMatteConfig,
   isPlaying: false,
   playbackSpeed: 1,
   currentFrameIndex: 0,
@@ -72,6 +93,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   canvasHeight: 480,
   showImportDialog: false,
   showExportDialog: false,
+  isMatteProcessing: false,
+  matteProgress: 0,
+  matteError: null,
+  isModelReady: false,
 
   setFrames: (frames) => {
     if (frames.length > 0) {
@@ -218,6 +243,117 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
 
   setCrop: (crop) => set({ crop: { ...get().crop, ...crop } }),
   setExportConfig: (config) => set({ exportConfig: { ...get().exportConfig, ...config } }),
+  setMatteConfig: (config) =>
+    set({ matteConfig: { ...get().matteConfig, ...config } }),
+
+  preloadMatteModel: async () => {
+    const state = get();
+    if (state.isModelReady || state.isMatteProcessing) return;
+
+    set({ matteError: null });
+    try {
+      await matteService.preloadModel();
+      set({ isModelReady: true });
+    } catch (error) {
+      set({
+        matteError: (error as Error).message,
+        isModelReady: false,
+      });
+      throw error;
+    }
+  },
+
+  applyMatteToCurrentFrame: async () => {
+    const state = get();
+    if (state.isMatteProcessing || state.frames.length === 0) return;
+
+    const frame = state.frames[state.selectedFrameIndex >= 0 ? state.selectedFrameIndex : state.currentFrameIndex];
+    if (!frame) return;
+
+    set({ isMatteProcessing: true, matteProgress: 0, matteError: null });
+
+    try {
+      const config = { ...state.matteConfig, enabled: true };
+      const processed = await matteService.processImage(
+        frame.imageData,
+        config,
+        (progress) => set({ matteProgress: progress })
+      );
+
+      const newFrames = [...state.frames];
+      const targetIndex = state.selectedFrameIndex >= 0 ? state.selectedFrameIndex : state.currentFrameIndex;
+      newFrames[targetIndex] = {
+        ...newFrames[targetIndex],
+        imageData: processed,
+      };
+      set({
+        frames: newFrames,
+        isMatteProcessing: false,
+        matteProgress: 100,
+        isModelReady: true,
+      });
+    } catch (error) {
+      set({
+        isMatteProcessing: false,
+        matteProgress: 0,
+        matteError: (error as Error).message,
+      });
+      throw error;
+    }
+  },
+
+  applyMatteToAllFrames: async () => {
+    const state = get();
+    if (state.isMatteProcessing || state.frames.length === 0) return;
+
+    set({ isMatteProcessing: true, matteProgress: 0, matteError: null });
+
+    try {
+      const config = { ...state.matteConfig, enabled: true };
+      const totalFrames = state.frames.length;
+      const newFrames: Frame[] = [];
+
+      for (let i = 0; i < totalFrames; i++) {
+        const frame = state.frames[i];
+        const frameProgress = (progress: number) => {
+          const overallProgress = Math.round(
+            (i / totalFrames) * 100 + (progress / totalFrames)
+          );
+          set({ matteProgress: overallProgress });
+        };
+
+        const processed = await matteService.processImage(
+          frame.imageData,
+          config,
+          frameProgress
+        );
+
+        newFrames.push({
+          ...frame,
+          imageData: processed,
+        });
+      }
+
+      set({
+        frames: newFrames,
+        isMatteProcessing: false,
+        matteProgress: 100,
+        isModelReady: true,
+      });
+    } catch (error) {
+      set({
+        isMatteProcessing: false,
+        matteProgress: 0,
+        matteError: (error as Error).message,
+      });
+      throw error;
+    }
+  },
+
+  cancelMatteProcessing: () => {
+    matteService.cancelProcessing();
+    set({ isMatteProcessing: false, matteProgress: 0 });
+  },
 
   clearAll: () =>
     set({
@@ -229,5 +365,8 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       currentFrameIndex: 0,
       showImportDialog: false,
       showExportDialog: false,
+      isMatteProcessing: false,
+      matteProgress: 0,
+      matteError: null,
     }),
 }));

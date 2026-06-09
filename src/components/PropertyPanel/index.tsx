@@ -8,6 +8,10 @@ import {
   Plus,
   Trash2,
   Clock,
+  Wand2,
+  Loader2,
+  X,
+  Users,
 } from 'lucide-react';
 import { useEditorStore } from '@/stores/editorStore';
 import type { Caption } from '@/types';
@@ -189,6 +193,200 @@ function CaptionEditor({ caption }: { caption: Caption }) {
   );
 }
 
+function MatteControlPanel() {
+  const {
+    matteConfig,
+    setMatteConfig,
+    isMatteProcessing,
+    matteProgress,
+    matteError,
+    isModelReady,
+    preloadMatteModel,
+    applyMatteToCurrentFrame,
+    applyMatteToAllFrames,
+    cancelMatteProcessing,
+    frames,
+  } = useEditorStore();
+
+  const [isPreloading, setIsPreloading] = useState(false);
+
+  const handlePreload = async () => {
+    setIsPreloading(true);
+    try {
+      await preloadMatteModel();
+    } catch {
+      // error handled in store
+    } finally {
+      setIsPreloading(false);
+    }
+  };
+
+  const disabled = isMatteProcessing || frames.length === 0;
+
+  return (
+    <div className="space-y-3">
+      {!isModelReady && (
+        <button
+          onClick={handlePreload}
+          disabled={isPreloading}
+          className="w-full py-2 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed text-slate-200 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2"
+        >
+          {isPreloading ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              加载 AI 模型中...
+            </>
+          ) : (
+            <>
+              <Wand2 className="w-4 h-4" />
+              预加载 AI 模型
+            </>
+          )}
+        </button>
+      )}
+
+      {matteError && (
+        <div className="bg-red-900/30 border border-red-700 rounded-lg p-3 text-xs text-red-300">
+          <div className="flex items-center justify-between gap-2">
+            <span>{matteError}</span>
+            <button
+              onClick={() => setMatteConfig({})}
+              className="text-red-400 hover:text-red-300"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isMatteProcessing && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-slate-300 flex items-center gap-1.5">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-400" />
+              AI 抠图处理中...
+            </span>
+            <span className="text-cyan-400 font-mono">{matteProgress}%</span>
+          </div>
+          <div className="w-full h-1.5 bg-slate-700 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-cyan-500 to-violet-500 transition-all duration-200"
+              style={{ width: `${matteProgress}%` }}
+            />
+          </div>
+          <button
+            onClick={cancelMatteProcessing}
+            className="w-full py-1.5 bg-slate-700 hover:bg-orange-600 text-slate-200 text-xs rounded transition-colors"
+          >
+            取消处理
+          </button>
+        </div>
+      )}
+
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <label className="text-xs text-slate-400">边缘羽化</label>
+          <span className="text-xs text-slate-300 font-mono">{matteConfig.edgeFeathering}px</span>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={15}
+          step={1}
+          value={matteConfig.edgeFeathering}
+          onChange={(e) => setMatteConfig({ edgeFeathering: Number(e.target.value) })}
+          className="w-full h-1 bg-slate-700 rounded-full appearance-none cursor-pointer accent-pink-500"
+          disabled={isMatteProcessing}
+        />
+        <p className="text-xs text-slate-500 mt-1">平滑边缘，防止锯齿</p>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <label className="text-xs text-slate-400">毛发细节保留</label>
+          <span className="text-xs text-slate-300 font-mono">{matteConfig.hairDetail}%</span>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={matteConfig.hairDetail}
+          onChange={(e) => setMatteConfig({ hairDetail: Number(e.target.value) })}
+          className="w-full h-1 bg-slate-700 rounded-full appearance-none cursor-pointer accent-amber-500"
+          disabled={isMatteProcessing}
+        />
+        <p className="text-xs text-slate-500 mt-1">增强发丝等精细边缘的保留</p>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <label className="text-xs text-slate-400">前景阈值</label>
+          <span className="text-xs text-slate-300 font-mono">{matteConfig.threshold}%</span>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={matteConfig.threshold}
+          onChange={(e) => setMatteConfig({ threshold: Number(e.target.value) })}
+          className="w-full h-1 bg-slate-700 rounded-full appearance-none cursor-pointer accent-emerald-500"
+          disabled={isMatteProcessing}
+        />
+        <p className="text-xs text-slate-500 mt-1">调整前景/背景分割灵敏度</p>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <label className="text-xs text-slate-400">平滑度</label>
+          <span className="text-xs text-slate-300 font-mono">{matteConfig.smoothing}%</span>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={matteConfig.smoothing}
+          onChange={(e) => setMatteConfig({ smoothing: Number(e.target.value) })}
+          className="w-full h-1 bg-slate-700 rounded-full appearance-none cursor-pointer accent-blue-500"
+          disabled={isMatteProcessing}
+        />
+        <p className="text-xs text-slate-500 mt-1">去除噪点，平滑蒙版边缘</p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 pt-2">
+        <button
+          onClick={applyMatteToCurrentFrame}
+          disabled={disabled}
+          className={cn(
+            'py-2 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-1.5',
+            disabled
+              ? 'bg-slate-700 text-slate-500 cursor-not-allowed'
+              : 'bg-violet-600 hover:bg-violet-500 text-white hover:shadow-lg hover:shadow-violet-500/25'
+          )}
+        >
+          <Users className="w-4 h-4" />
+          当前帧
+        </button>
+        <button
+          onClick={applyMatteToAllFrames}
+          disabled={disabled}
+          className={cn(
+            'py-2 rounded-lg text-sm font-medium transition-all flex items-center justify-center gap-1.5',
+            disabled
+              ? 'bg-slate-700 text-slate-500 cursor-not-allowed'
+              : 'bg-cyan-600 hover:bg-cyan-500 text-white hover:shadow-lg hover:shadow-cyan-500/25'
+          )}
+        >
+          <Wand2 className="w-4 h-4" />
+          全部帧
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function PropertyPanel() {
   const {
     captions,
@@ -212,9 +410,17 @@ export default function PropertyPanel() {
       </div>
 
       <PanelSection
+        title="AI 智能抠图"
+        icon={<Wand2 className="w-4 h-4 text-pink-400" />}
+        defaultOpen={true}
+      >
+        <MatteControlPanel />
+      </PanelSection>
+
+      <PanelSection
         title="全局帧时长"
         icon={<Clock className="w-4 h-4 text-cyan-400" />}
-        defaultOpen={true}
+        defaultOpen={false}
       >
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -243,7 +449,7 @@ export default function PropertyPanel() {
       <PanelSection
         title="字幕"
         icon={<Type className="w-4 h-4 text-violet-400" />}
-        defaultOpen={true}
+        defaultOpen={false}
       >
         <button
           onClick={() => addCaption()}
@@ -349,7 +555,7 @@ export default function PropertyPanel() {
       <PanelSection
         title="调色板优化"
         icon={<Palette className="w-4 h-4 text-emerald-400" />}
-        defaultOpen={true}
+        defaultOpen={false}
       >
         <div className="space-y-3">
           <div>

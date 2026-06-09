@@ -9,6 +9,8 @@ import {
   Trash2,
   Gauge,
   Sparkles,
+  Wand2,
+  Loader2,
 } from 'lucide-react';
 import { useEditorStore } from '@/stores/editorStore';
 
@@ -24,6 +26,10 @@ export default function Toolbar() {
     playbackSpeed,
     setPlaybackSpeed,
     clearAll,
+    isMatteProcessing,
+    applyMatteToCurrentFrame,
+    preloadMatteModel,
+    isModelReady,
   } = useEditorStore();
 
   const handlePrevFrame = () => {
@@ -41,6 +47,18 @@ export default function Toolbar() {
   const togglePlay = () => {
     if (frames.length === 0) return;
     setIsPlaying(!isPlaying);
+  };
+
+  const handleQuickMatte = async () => {
+    if (frames.length === 0 || isMatteProcessing) return;
+    if (!isModelReady) {
+      try {
+        await preloadMatteModel();
+      } catch {
+        return;
+      }
+    }
+    applyMatteToCurrentFrame();
   };
 
   return (
@@ -77,6 +95,20 @@ export default function Toolbar() {
         >
           <Download className="w-4 h-4" />
           导出 GIF
+        </button>
+
+        <button
+          onClick={handleQuickMatte}
+          disabled={frames.length === 0 || isMatteProcessing}
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-pink-600 hover:bg-pink-500 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition-all hover:shadow-lg hover:shadow-pink-500/25 ml-2"
+          title="一键 AI 智能抠图（当前帧）"
+        >
+          {isMatteProcessing ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Wand2 className="w-4 h-4" />
+          )}
+          {isMatteProcessing ? '处理中...' : 'AI 抠图'}
         </button>
 
         <button
